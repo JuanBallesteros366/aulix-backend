@@ -378,6 +378,42 @@ export class UserRepository {
     return this.assignUniqueUsername(input);
   }
 
+  /**
+   * Elimina el perfil del usuario, libera su nombre de usuario y borra las salas que creó.
+   * Devuelve false si el perfil ya no existe (así la operación se puede repetir sin error).
+   */
+  async deleteAccount(uid: string): Promise<boolean> {
+    const db = this.getFirestore();
+    const userRef = db.collection(USERS_COLLECTION).doc(uid);
+    const snap = await userRef.get();
+    const data = snap.exists ? snap.data() || {} : {};
+
+    const batch = db.batch();
+
+    const roomsSnap = await db
+      .collection('rooms')
+      .where('ownerUid', '==', uid)
+      .get();
+    roomsSnap.docs.forEach((doc) => batch.delete(doc.ref));
+
+    const usernameLower =
+      typeof data.usernameLower === 'string' ? data.usernameLower : '';
+    if (usernameLower) {
+      const usernameRef = db.collection(USERNAMES_COLLECTION).doc(usernameLower);
+      const usernameSnap = await usernameRef.get();
+      if (usernameSnap.exists && usernameSnap.data()?.uid === uid) {
+        batch.delete(usernameRef);
+      }
+    }
+
+    if (snap.exists) {
+      batch.delete(userRef);
+    }
+
+    await batch.commit();
+    return snap.exists;
+  }
+
   async updateAvatar(
     uid: string,
     avatar: string

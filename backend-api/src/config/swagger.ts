@@ -290,6 +290,48 @@ export const swaggerSpec = {
           },
         },
       },
+      delete: {
+        tags: ['Perfil'],
+        summary: 'Elimina la cuenta del usuario autenticado (US-05)',
+        description:
+          'Borra de forma permanente el perfil, libera el nombre de usuario, elimina las salas creadas por el usuario y borra la cuenta de Firebase Authentication.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': {
+            description: 'Cuenta eliminada',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: {
+                      type: 'string',
+                      example: 'Tu cuenta fue eliminada.',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '500': {
+            description: 'No se pudo eliminar la cuenta',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+        },
+      },
       get: {
         tags: ['Identidad y Autenticación'],
         summary: 'Obtiene el perfil del usuario autenticado desde Firestore',

@@ -544,6 +544,22 @@ export class UserService {
     }
   }
 
+  async deleteAccount(uid: string): Promise<void> {
+    await this.repository.deleteAccount(uid);
+
+    const { auth } = initFirebase();
+    if (!auth) return;
+    try {
+      await auth.deleteUser(uid);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      // Cuentas creadas solo en el servidor no existen en Firebase Authentication.
+      if (code !== 'auth/user-not-found') {
+        throw err;
+      }
+    }
+  }
+
   private validateAvatar(rawAvatar: unknown, fallback: string): string {
     const avatar = String(rawAvatar ?? '').trim();
     if (!avatar) return fallback;
