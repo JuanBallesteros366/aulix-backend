@@ -457,14 +457,19 @@ export class UserService {
     emailFromToken: string;
     body: Record<string, unknown>;
   }): Promise<UserProfileRecord> {
+    const current = await this.repository.findByUid(params.uid);
+    if (!current) {
+      throw new ValidationError(
+        'Aún no hemos completado tu perfil en Aulix.',
+        'general'
+      );
+    }
+
     const firstName = String(
       params.body.firstName ?? params.body.nombres ?? ''
     ).trim();
     const lastName = String(
       params.body.lastName ?? params.body.apellidos ?? ''
-    ).trim();
-    const avatar = String(
-      params.body.avatar ?? params.body.avatarUrl ?? ''
     ).trim();
 
     if (!firstName) {
@@ -485,18 +490,94 @@ export class UserService {
       params.body.username
     );
 
-    const resolvedAvatar =
-      avatar || `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
+    const avatar = this.validateAvatar(params.body.avatar, current.avatar);
 
-    return this.repository.updateProfile({
-      uid: params.uid,
-      firstName,
-      lastName,
-      avatar: resolvedAvatar,
-      username,
+    // Se revisa el usuario antes de tocar el correo, para no dejar cambios a medias.
+    const usernameFree = await this.repository.isUsernameAvailable(
       usernameLower,
-      email: params.emailFromToken,
-    });
+      params.uid
+    );
+    if (!usernameFree) {
+      throw new UsernameConflictError();
+    }
+
+    // El correo solo se puede cambiar en cuentas creadas con correo y contraseña.
+    let email = current.email;
+    const rawEmail = params.body.email ?? params.body.correo;
+    if (rawEmail !== undefined && current.provider === 'password') {
+      const newEmail = String(rawEmail).trim().toLowerCase();
+      if (!newEmail || !EMAIL_REGEX.test(newEmail)) {
+        throw new ValidationError(
+          'Escribe un correo válido (ejemplo: ejemplo@correo.com).',
+          'email'
+        );
+      }
+      if (newEmail !== current.email.toLowerCase()) {
+        const existing =
+          await this.repository.findByEmailWithCredentials(newEmail);
+        if (existing && existing.profile.uid !== params.uid) {
+          throw new EmailConflictError(
+            'Este correo ya está registrado. Usa otro correo.'
+          );
+        }
+        await this.updateAuthEmail(params.uid, newEmail);
+        email = newEmail;
+      }
+    }
+
+    try {
+      return await this.repository.updateProfile({
+        uid: params.uid,
+        firstName,
+        lastName,
+        avatar,
+        username,
+        usernameLower,
+        email,
+      });
+    } catch (err) {
+      // Si falla el guardado, se devuelve el correo anterior en Firebase Authentication.
+      if (email !== current.email) {
+        await this.updateAuthEmail(params.uid, current.email).catch(() => undefined);
+      }
+      throw err;
+    }
+  }
+
+  private validateAvatar(rawAvatar: unknown, fallback: string): string {
+    const avatar = String(rawAvatar ?? '').trim();
+    if (!avatar) return fallback;
+    const clean = (v: string) => v.replace(/\uFE0F/g, '');
+    const allowedEmojis = ['🎓', '🚀', '📚', '💡', '⚡'].map(clean);
+    const isInitials = /^\p{L}{1,2}$/u.test(avatar);
+    const isImageAvatar = /^avatar-[1-5]$/.test(avatar);
+    if (
+      !isInitials &&
+      !isImageAvatar &&
+      !allowedEmojis.includes(clean(avatar))
+    ) {
+      throw new ValidationError('El avatar elegido no es válido.', 'avatar');
+    }
+    return avatar;
+  }
+
+  private async updateAuthEmail(uid: string, email: string): Promise<void> {
+    const { auth } = initFirebase();
+    if (!auth) return;
+    try {
+      await auth.updateUser(uid, { email });
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/email-already-exists') {
+        throw new EmailConflictError(
+          'Este correo ya está registrado. Usa otro correo.'
+        );
+      }
+      // Cuentas creadas solo en el servidor no existen en Firebase Authentication.
+      if (code !== 'auth/user-not-found') {
+        throw err;
+      }
+    }
   }
 }
 
