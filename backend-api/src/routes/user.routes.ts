@@ -215,6 +215,26 @@ router.put(
 );
 
 /**
+ * DELETE /api/users/me
+ * Ruta privada (US-05): Elimina la cuenta del usuario autenticado (perfil, nombre de usuario y salas propias).
+ */
+router.delete(
+  '/me',
+  verifyAuthToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      await userService.deleteAccount(req.user!.uid);
+      return res.status(200).json({
+        ok: true,
+        message: 'Tu cuenta fue eliminada.',
+      });
+    } catch (err) {
+      return handleControllerError(err, res);
+    }
+  }
+);
+
+/**
  * POST /api/users/register
  * Ruta privada (US-01): Registra el perfil manual completo en Firestore validando unicidad de username en servidor.
  */
