@@ -188,6 +188,33 @@ router.get(
 );
 
 /**
+ * PUT /api/users/me
+ * Ruta privada (US-04): Edita el perfil del usuario autenticado. Valida en el servidor que el nombre de
+ * usuario y el correo no estén repetidos.
+ */
+router.put(
+  '/me',
+  verifyAuthToken,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const profile = await userService.updateProfile({
+        uid: req.user!.uid,
+        emailFromToken: req.user!.email,
+        body: req.body || {},
+      });
+
+      return res.status(200).json({
+        ok: true,
+        message: 'Cambios guardados.',
+        data: profile,
+      });
+    } catch (err) {
+      return handleControllerError(err, res);
+    }
+  }
+);
+
+/**
  * POST /api/users/register
  * Ruta privada (US-01): Registra el perfil manual completo en Firestore validando unicidad de username en servidor.
  */

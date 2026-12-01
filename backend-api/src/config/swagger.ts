@@ -232,6 +232,64 @@ export const swaggerSpec = {
       },
     },
     '/api/users/me': {
+      put: {
+        tags: ['Perfil'],
+        summary: 'Edita el perfil del usuario autenticado (US-04)',
+        description:
+          'Actualiza nombres, apellidos, nombre de usuario, avatar y correo. El servidor valida que el nombre de usuario y el correo no estén repetidos. El correo solo se puede cambiar en cuentas creadas con correo y contraseña.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['firstName', 'lastName', 'username'],
+                properties: {
+                  firstName: { type: 'string', example: 'Camila' },
+                  lastName: { type: 'string', example: 'Rojas' },
+                  username: { type: 'string', example: 'camila.rojas' },
+                  email: { type: 'string', example: 'camila@correo.com' },
+                  avatar: { type: 'string', example: 'avatar-2' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Cambios guardados',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string', example: 'Cambios guardados.' },
+                    data: { $ref: '#/components/schemas/UserProfile' },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Datos inválidos, nombre de usuario ocupado o correo ya registrado',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ErrorResponse' },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+        },
+      },
       get: {
         tags: ['Identidad y Autenticación'],
         summary: 'Obtiene el perfil del usuario autenticado desde Firestore',
