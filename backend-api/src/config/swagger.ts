@@ -62,6 +62,28 @@ export const swaggerSpec = {
           },
         },
       },
+      ServerErrorResponse: {
+        type: 'object',
+        properties: {
+          ok: { type: 'boolean', example: false },
+          error: {
+            type: 'string',
+            example:
+              'Ocurrió un inconveniente en el servidor al procesar tu solicitud. Inténtalo de nuevo en unos segundos.',
+          },
+        },
+      },
+      Room: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'AUL-7X4Q' },
+          name: { type: 'string', example: 'Repaso de cálculo' },
+          ownerUid: { type: 'string', example: 'f8a92b10c3d4e5' },
+          ownerName: { type: 'string', example: 'Camila Rojas' },
+          createdAt: { type: 'string', format: 'date-time' },
+          role: { type: 'string', enum: ['host', 'member'], example: 'host' },
+        },
+      },
       UnauthorizedResponse: {
         type: 'object',
         properties: {
@@ -77,6 +99,11 @@ export const swaggerSpec = {
   },
   tags: [
     {
+      name: 'Salas',
+      description:
+        'Creación y consulta de salas de estudio (US-06). Todas las rutas exigen sesión iniciada.',
+    },
+    {
       name: 'Estado del Sistema y Firestore',
       description:
         'Endpoints de verificación de salud y lectura end-to-end desde Cloud Firestore',
@@ -88,6 +115,185 @@ export const swaggerSpec = {
     },
   ],
   paths: {
+    '/api/rooms': {
+      post: {
+        tags: ['Salas'],
+        summary: 'Crea una sala de estudio y devuelve su ID único (US-06)',
+        description:
+          'Crea una sala con el nombre indicado (entre 3 y 40 caracteres). El usuario autenticado queda como anfitrión y el ID tiene el formato AUL-XXXX.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', example: 'Repaso de cálculo' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Sala creada',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string', example: 'Sala creada.' },
+                    data: { $ref: '#/components/schemas/Room' },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Nombre de sala inválido',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    field: { type: 'string', example: 'name' },
+                    error: {
+                      type: 'string',
+                      example: 'Escribe un nombre de entre 3 y 40 caracteres.',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '500': {
+            description: 'Error del servidor',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ServerErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+      get: {
+        tags: ['Salas'],
+        summary: 'Lista las salas del usuario autenticado (US-06)',
+        description:
+          'Devuelve solamente las salas creadas por el usuario con sesión iniciada, de la más reciente a la más antigua.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': {
+            description: 'Lista de salas (puede estar vacía)',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    data: {
+                      type: 'array',
+                      items: { $ref: '#/components/schemas/Room' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '500': {
+            description: 'Error del servidor',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ServerErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/rooms/{id}': {
+      get: {
+        tags: ['Salas'],
+        summary: 'Consulta una sala por su ID (US-06)',
+        description:
+          'Devuelve la sala y el rol del usuario en ella: host si es el anfitrión, member en otro caso.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', example: 'AUL-7X4Q' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Sala encontrada',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    data: { $ref: '#/components/schemas/Room' },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '404': {
+            description: 'La sala no existe',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    error: { type: 'string', example: 'No encontramos esa sala.' },
+                  },
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Error del servidor',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ServerErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
     '/api/health': {
       get: {
         tags: ['Estado del Sistema y Firestore'],
@@ -326,7 +532,7 @@ export const swaggerSpec = {
             description: 'No se pudo eliminar la cuenta',
             content: {
               'application/json': {
-                schema: { $ref: '#/components/schemas/ErrorResponse' },
+                schema: { $ref: '#/components/schemas/ServerErrorResponse' },
               },
             },
           },
