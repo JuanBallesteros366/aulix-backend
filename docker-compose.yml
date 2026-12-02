@@ -1,4 +1,28 @@
+# Aulix — los tres servicios juntos: frontend + API + tiempo real.
+# Requiere que el repo del frontend esté clonado al lado de este:
+#   carpeta/
+#   ├── aulix-backend/   (este repo)
+#   └── aulix-frontend/
+# Uso:  docker compose up --build
 services:
+  frontend:
+    build:
+      context: ../aulix-frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+    container_name: aulix-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend-api
+      - backend-realtime
+    restart: unless-stopped
+
   backend-api:
     build:
       context: ./backend-api
@@ -19,6 +43,8 @@ services:
     container_name: aulix-backend-realtime
     ports:
       - "4001:4001"
+    env_file:
+      - ./backend-realtime/.env
     environment:
       - PORT=4001
       - ALLOWED_ORIGIN=http://localhost:5173
