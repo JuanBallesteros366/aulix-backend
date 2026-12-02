@@ -7,6 +7,18 @@ Servidor independiente en **Node.js + TypeScript + Socket.IO** encargado de:
 
 ---
 
+## Autenticación (TS-02)
+
+Solo se conectan usuarios con sesión. El cliente envía el token al abrir el socket:
+
+```ts
+const socket = io(REALTIME_URL, { auth: { token } });
+```
+
+Se acepta el token de sesión `sr1.` de la API o un ID token de Firebase. Sin token o con uno inválido/expirado, `connect_error` devuelve "No autorizado". Unirse a una sala exige un ID con formato `AUL-XXXX` y solo quien se unió puede escribir en ella.
+
+---
+
 ## Configuración y Ejecución Local
 
 1. Copiar variables de entorno:
@@ -36,4 +48,4 @@ docker run -p 4001:4001 --env-file .env aulix-backend-realtime
 
 1. Crear un **Web Service** en Render.
 2. Configurar **Root Directory**: `backend-realtime` y **Environment**: `Docker`.
-3. Definir `PORT=4001` y `CORS_ORIGIN=https://tu-app.vercel.app`.
+3. Definir `ALLOWED_ORIGIN=https://tu-app.vercel.app`, el mismo `SESSION_SECRET` de la API y las credenciales de Firebase (`FIREBASE_SERVICE_ACCOUNT_JSON`).

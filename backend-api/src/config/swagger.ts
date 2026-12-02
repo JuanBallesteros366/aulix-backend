@@ -4,7 +4,7 @@ export const swaggerSpec = {
     title: 'Salón de Estudio Colaborativo - Backend API',
     version: '1.1.0',
     description:
-      'API RESTful principal del Salón de Estudio Colaborativo en Tiempo Real (Aulix). Gestiona la lectura y escritura en Cloud Firestore y la verificación de sesión con Firebase Authentication en 3 capas.',
+      'API RESTful principal del Salón de Estudio Colaborativo en Tiempo Real (Aulix). Gestiona la lectura y escritura en Cloud Firestore y la verificación de sesión con Firebase Authentication en 3 capas.\n\nServidor de tiempo real (Socket.IO, servicio aparte): solo acepta conexiones con sesión. El cliente envía el mismo token de esta API en `auth: { token }`; sin token o con uno inválido la conexión se rechaza. Eventos: `room:join` (ID `AUL-XXXX`), `chat:message` y `webrtc:signal`. Estado público en `/health` del servicio realtime.',
   },
   servers: [
     {
