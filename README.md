@@ -5,7 +5,7 @@ Servicios de servidor de **Aulix, Salón de Estudio Colaborativo en Tiempo Real*
 **En producción**
 - API: https://aulix-backend.onrender.com
 - Swagger: https://aulix-backend.onrender.com/api-docs
-- Tiempo real (Socket.IO): [PENDIENTE: URL de Render del servicio realtime]
+- Tiempo real (Socket.IO): https://aulix-realtime.onrender.com (estado en `/health`)
 
 ## Estructura
 
