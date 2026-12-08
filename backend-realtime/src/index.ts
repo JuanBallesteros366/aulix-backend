@@ -13,6 +13,7 @@ import {
 import { loadHistory, saveMessage } from './services/messages';
 import {
   addParticipant,
+  clearRoom,
   isUserInRoom,
   listParticipants,
   removeParticipant,
@@ -220,6 +221,41 @@ io.on('connection', (socket: Socket) => {
       }
     }
   );
+
+  // US-07: avisos cuando el anfitrión edita o elimina la sala por la API.
+  // El servidor no se fía de lo que dice el cliente: consulta Firestore y avisa solo si el cambio es real.
+  socket.on('room:updated', async (payload: { roomId?: string }, ack?: (r: unknown) => void) => {
+    const reply = typeof ack === 'function' ? ack : () => undefined;
+    const roomId = normalizeRoomId(payload?.roomId);
+    if (!ROOM_ID_REGEX.test(roomId)) return reply({ ok: false });
+    try {
+      const room = await findRoom(roomId);
+      if (!room) return reply({ ok: false });
+      io.to(roomId).emit('room:updated', { roomId, name: room.name });
+      reply({ ok: true });
+    } catch {
+      reply({ ok: false });
+    }
+  });
+
+  socket.on('room:deleted', async (payload: { roomId?: string }, ack?: (r: unknown) => void) => {
+    const reply = typeof ack === 'function' ? ack : () => undefined;
+    const roomId = normalizeRoomId(payload?.roomId);
+    if (!ROOM_ID_REGEX.test(roomId)) return reply({ ok: false });
+    try {
+      const room = await findRoom(roomId);
+      if (room) return reply({ ok: false }); // la sala sigue existiendo: no se avisa nada
+      socket.to(roomId).emit('room:deleted', {
+        roomId,
+        message: 'El anfitrión eliminó esta sala.',
+      });
+      io.in(roomId).socketsLeave(roomId);
+      clearRoom(roomId);
+      reply({ ok: true });
+    } catch {
+      reply({ ok: false });
+    }
+  });
 
   // US-11: historial del chat, ordenado y por partes.
   socket.on(
