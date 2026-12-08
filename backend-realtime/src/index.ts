@@ -4,6 +4,18 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { Server, Socket } from 'socket.io';
 import { socketAuth, SocketUser } from './middlewares/socket-auth';
+import {
+  findRoom,
+  normalizeRoomId,
+  ROOM_ID_REGEX,
+  StoreUnavailableError,
+} from './services/room-store';
+import {
+  addParticipant,
+  isUserInRoom,
+  listParticipants,
+  removeParticipant,
+} from './services/presence';
 
 dotenv.config();
 
@@ -20,7 +32,6 @@ const allowedOrigins = (
   .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
-const ROOM_ID_REGEX = /^AUL-[A-Z0-9]{4}$/;
 const MAX_MESSAGE_LENGTH = 1000;
 
 app.use(cors({ origin: allowedOrigins }));
@@ -61,22 +72,97 @@ io.on('connection', (socket: Socket) => {
   const displayName = user.name || user.email.split('@')[0] || 'Estudiante';
   console.log(`[backend-realtime] Conectado: ${socket.id} (uid ${user.uid})`);
 
-  socket.on('room:join', (payload: { roomId?: string }, ack?: (r: unknown) => void) => {
-    const roomId = payload?.roomId;
-    if (typeof roomId !== 'string' || !ROOM_ID_REGEX.test(roomId)) {
-      if (typeof ack === 'function') {
-        ack({ ok: false, error: 'ID de sala no válido.' });
-      }
-      return;
+  /** Saca al socket de una sala y avisa a los demás (salir, cambiar de sala o desconectarse). */
+  const leaveRoom = (roomId: string) => {
+    removeParticipant(roomId, socket.id);
+    socket.leave(roomId);
+    if (!isUserInRoom(roomId, user.uid)) {
+      socket.to(roomId).emit('room:user-left', {
+        uid: user.uid,
+        displayName,
+        leftAt: new Date().toISOString(),
+      });
     }
-    socket.join(roomId);
-    socket.to(roomId).emit('room:user-joined', {
-      socketId: socket.id,
-      uid: user.uid,
-      displayName,
-      joinedAt: new Date().toISOString(),
+    io.to(roomId).emit('room:participants', {
+      roomId,
+      participants: listParticipants(roomId),
     });
-    if (typeof ack === 'function') ack({ ok: true, roomId });
+  };
+
+  // US-08: unirse a una sala con su ID (se valida contra Firestore).
+  socket.on(
+    'room:join',
+    async (payload: { roomId?: string }, ack?: (r: unknown) => void) => {
+      const reply = typeof ack === 'function' ? ack : () => undefined;
+      const roomId = normalizeRoomId(payload?.roomId);
+
+      if (!roomId) {
+        return reply({ ok: false, code: 'EMPTY', error: 'Escribe el ID de la sala.' });
+      }
+      if (!ROOM_ID_REGEX.test(roomId)) {
+        return reply({
+          ok: false,
+          code: 'INVALID_ID',
+          error: 'El ID no es válido. Debe verse así: AUL-7X4Q.',
+        });
+      }
+
+      try {
+        const room = await findRoom(roomId);
+        if (!room) {
+          return reply({
+            ok: false,
+            code: 'NOT_FOUND',
+            error: 'No encontramos esa sala. Revisa el ID e inténtalo de nuevo.',
+          });
+        }
+
+        // Un socket está en una sola sala a la vez.
+        for (const other of socket.rooms) {
+          if (other !== socket.id && other !== roomId) leaveRoom(other);
+        }
+
+        socket.join(roomId);
+        const alreadyHere = isUserInRoom(roomId, user.uid);
+        addParticipant(roomId, socket.id, {
+          uid: user.uid,
+          displayName,
+          picture: user.picture,
+        });
+        if (!alreadyHere) {
+          socket.to(roomId).emit('room:user-joined', {
+            uid: user.uid,
+            displayName,
+            joinedAt: new Date().toISOString(),
+          });
+        }
+        io.to(roomId).emit('room:participants', {
+          roomId,
+          participants: listParticipants(roomId),
+        });
+
+        reply({
+          ok: true,
+          roomId,
+          room,
+          role: room.ownerUid === user.uid ? 'host' : 'member',
+          participants: listParticipants(roomId),
+        });
+      } catch (err) {
+        console.error('[backend-realtime] room:join', err);
+        reply({
+          ok: false,
+          code: err instanceof StoreUnavailableError ? 'UNAVAILABLE' : 'ERROR',
+          error: 'No pudimos entrar a la sala en este momento. Inténtalo de nuevo en unos segundos.',
+        });
+      }
+    }
+  );
+
+  socket.on('room:leave', (payload: { roomId?: string }, ack?: (r: unknown) => void) => {
+    const roomId = normalizeRoomId(payload?.roomId);
+    if (roomId && socket.rooms.has(roomId)) leaveRoom(roomId);
+    if (typeof ack === 'function') ack({ ok: true });
   });
 
   socket.on('chat:message', (payload: { roomId?: string; content?: string }) => {
@@ -106,6 +192,12 @@ io.on('connection', (socket: Socket) => {
       });
     }
   );
+
+  socket.on('disconnecting', () => {
+    for (const roomId of socket.rooms) {
+      if (roomId !== socket.id) leaveRoom(roomId);
+    }
+  });
 
   socket.on('disconnect', () => {
     console.log(`[backend-realtime] Desconectado: ${socket.id}`);
