@@ -84,6 +84,23 @@ export class RoomRepository {
     return this.mapDoc(snap.id, snap.data() || {});
   }
 
+  async updateName(id: string, name: string): Promise<RoomRecord | null> {
+    const db = this.getFirestore();
+    const ref = db.collection(ROOMS_COLLECTION).doc(id);
+    const snap = await ref.get();
+    if (!snap.exists) return null;
+    await ref.update({ name, updatedAt: new Date().toISOString() });
+    const fresh = await ref.get();
+    return this.mapDoc(fresh.id, fresh.data() || {});
+  }
+
+  /** Borra la sala y también sus mensajes (subcolección "messages"). */
+  async remove(id: string): Promise<void> {
+    const db = this.getFirestore();
+    const ref = db.collection(ROOMS_COLLECTION).doc(id);
+    await db.recursiveDelete(ref);
+  }
+
   private mapDoc(id: string, data: FirebaseFirestore.DocumentData): RoomRecord {
     return {
       id,
