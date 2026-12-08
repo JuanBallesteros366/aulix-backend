@@ -10,7 +10,7 @@ import {
   ROOM_ID_REGEX,
   StoreUnavailableError,
 } from './services/room-store';
-import { saveMessage } from './services/messages';
+import { loadHistory, saveMessage } from './services/messages';
 import {
   addParticipant,
   isUserInRoom,
@@ -216,6 +216,32 @@ io.on('connection', (socket: Socket) => {
           ok: false,
           code: 'ERROR',
           error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo.',
+        });
+      }
+    }
+  );
+
+  // US-11: historial del chat, ordenado y por partes.
+  socket.on(
+    'chat:history',
+    async (
+      payload: { roomId?: string; before?: number },
+      ack?: (r: unknown) => void
+    ) => {
+      const reply = typeof ack === 'function' ? ack : () => undefined;
+      const roomId = normalizeRoomId(payload?.roomId);
+      if (!roomId || !socket.rooms.has(roomId)) {
+        return reply({ ok: false, code: 'NOT_IN_ROOM', error: 'Entra a la sala para ver sus mensajes.' });
+      }
+      try {
+        const { messages, hasMore } = await loadHistory(roomId, payload?.before);
+        reply({ ok: true, messages, hasMore });
+      } catch (err) {
+        console.error('[backend-realtime] chat:history', err);
+        reply({
+          ok: false,
+          code: 'ERROR',
+          error: 'No pudimos cargar los mensajes. Inténtalo de nuevo.',
         });
       }
     }
