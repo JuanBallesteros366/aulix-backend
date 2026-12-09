@@ -10,6 +10,7 @@ import {
   ROOM_ID_REGEX,
   StoreUnavailableError,
 } from './services/room-store';
+import { saveMessage } from './services/messages';
 import {
   addParticipant,
   isUserInRoom,
@@ -33,6 +34,8 @@ const allowedOrigins = (
   .filter(Boolean);
 
 const MAX_MESSAGE_LENGTH = 1000;
+const RATE_WINDOW_MS = 5000;
+const RATE_MAX_MESSAGES = 10;
 
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
@@ -165,22 +168,58 @@ io.on('connection', (socket: Socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('chat:message', (payload: { roomId?: string; content?: string }) => {
-    const roomId = payload?.roomId;
-    const content =
-      typeof payload?.content === 'string' ? payload.content.trim() : '';
-    if (!roomId || !content || content.length > MAX_MESSAGE_LENGTH) return;
-    // Solo quien ya está dentro de la sala puede escribir en ella.
-    if (!socket.rooms.has(roomId)) return;
-    io.to(roomId).emit('chat:message', {
-      id: `${Date.now()}-${socket.id}`,
-      roomId,
-      content,
-      senderUid: user.uid,
-      senderName: displayName,
-      createdAt: new Date().toISOString(),
-    });
-  });
+  // US-10: mensajería instantánea. Se guarda en Firestore desde el servidor y luego se envía solo a la sala.
+  let recentSends: number[] = [];
+  socket.on(
+    'chat:message',
+    async (
+      payload: { roomId?: string; content?: string },
+      ack?: (r: unknown) => void
+    ) => {
+      const reply = typeof ack === 'function' ? ack : () => undefined;
+      const roomId = normalizeRoomId(payload?.roomId);
+      const content =
+        typeof payload?.content === 'string' ? payload.content.trim() : '';
+
+      // Solo quien ya está dentro de la sala puede escribir en ella.
+      if (!roomId || !socket.rooms.has(roomId)) {
+        return reply({ ok: false, code: 'NOT_IN_ROOM', error: 'Entra a la sala para poder escribir.' });
+      }
+      if (!content) {
+        return reply({ ok: false, code: 'EMPTY', error: 'Escribe un mensaje antes de enviarlo.' });
+      }
+      if (content.length > MAX_MESSAGE_LENGTH) {
+        return reply({
+          ok: false,
+          code: 'TOO_LONG',
+          error: `El mensaje es muy largo. Máximo ${MAX_MESSAGE_LENGTH} caracteres.`,
+        });
+      }
+      const now = Date.now();
+      recentSends = recentSends.filter((t) => now - t < RATE_WINDOW_MS);
+      if (recentSends.length >= RATE_MAX_MESSAGES) {
+        return reply({ ok: false, code: 'RATE_LIMIT', error: 'Vas muy rápido. Espera un momento para enviar otro mensaje.' });
+      }
+      recentSends.push(now);
+
+      try {
+        const message = await saveMessage(roomId, {
+          content,
+          senderUid: user.uid,
+          senderName: displayName,
+        });
+        io.to(roomId).emit('chat:message', message);
+        reply({ ok: true, message });
+      } catch (err) {
+        console.error('[backend-realtime] chat:message', err);
+        reply({
+          ok: false,
+          code: 'ERROR',
+          error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo.',
+        });
+      }
+    }
+  );
 
   socket.on(
     'webrtc:signal',
