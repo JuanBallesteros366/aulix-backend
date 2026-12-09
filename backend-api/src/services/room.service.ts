@@ -9,6 +9,13 @@ export class RoomNotFoundError extends Error {
   }
 }
 
+export class ForbiddenError extends Error {
+  constructor(message = 'Solo el anfitrión puede hacer esto.') {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
 export interface RoomResponse extends RoomRecord {
   role: 'host' | 'member';
 }
@@ -80,5 +87,35 @@ export class RoomService {
     const room = await this.rooms.findById(id);
     if (!room) throw new RoomNotFoundError();
     return this.toResponse(room, uid);
+  }
+
+  /** Busca la sala y exige que el usuario sea su anfitrión (si no, 403). */
+  private async requireHostRoom(uid: string, rawId: string): Promise<RoomRecord> {
+    await this.requireUser(uid);
+    const id = String(rawId || '')
+      .trim()
+      .toUpperCase();
+    if (!ROOM_ID_REGEX.test(id)) throw new RoomNotFoundError();
+    const room = await this.rooms.findById(id);
+    if (!room) throw new RoomNotFoundError();
+    if (room.ownerUid !== uid) throw new ForbiddenError();
+    return room;
+  }
+
+  async updateRoom(params: {
+    uid: string;
+    id: string;
+    body: Record<string, unknown>;
+  }): Promise<RoomResponse> {
+    const room = await this.requireHostRoom(params.uid, params.id);
+    const name = this.validateName(params.body.name ?? params.body.nombre);
+    const updated = await this.rooms.updateName(room.id, name);
+    if (!updated) throw new RoomNotFoundError();
+    return this.toResponse(updated, params.uid);
+  }
+
+  async deleteRoom(uid: string, id: string): Promise<void> {
+    const room = await this.requireHostRoom(uid, id);
+    await this.rooms.remove(room.id);
   }
 }

@@ -37,3 +37,8 @@ export function isUserInRoom(roomId: string, uid: string): boolean {
   }
   return false;
 }
+
+/** Olvida a todos los de una sala (cuando se elimina). */
+export function clearRoom(roomId: string) {
+  rooms.delete(roomId);
+}

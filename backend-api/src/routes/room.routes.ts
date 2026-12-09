@@ -7,7 +7,11 @@ import {
   InvalidCredentialsError,
   ValidationError,
 } from '../services/user.service';
-import { RoomNotFoundError, RoomService } from '../services/room.service';
+import {
+  ForbiddenError,
+  RoomNotFoundError,
+  RoomService,
+} from '../services/room.service';
 
 const router = Router();
 const roomService = new RoomService();
@@ -18,6 +22,9 @@ function handleError(err: unknown, res: Response) {
   }
   if (err instanceof InvalidCredentialsError) {
     return res.status(401).json({ ok: false, error: err.message });
+  }
+  if (err instanceof ForbiddenError) {
+    return res.status(403).json({ ok: false, error: err.message });
   }
   if (err instanceof RoomNotFoundError) {
     return res.status(404).json({ ok: false, error: err.message });
@@ -66,6 +73,36 @@ router.get('/:id', verifyAuthToken, async (req: AuthenticatedRequest, res: Respo
   try {
     const room = await roomService.getRoom(req.user!.uid, req.params.id);
     return res.status(200).json({ ok: true, data: room });
+  } catch (err) {
+    return handleError(err, res);
+  }
+});
+
+/**
+ * PUT /api/rooms/:id
+ * Ruta privada (US-07): el anfitrión cambia el nombre de su sala. Otro usuario recibe 403.
+ */
+router.put('/:id', verifyAuthToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const room = await roomService.updateRoom({
+      uid: req.user!.uid,
+      id: req.params.id,
+      body: req.body || {},
+    });
+    return res.status(200).json({ ok: true, message: 'Sala actualizada.', data: room });
+  } catch (err) {
+    return handleError(err, res);
+  }
+});
+
+/**
+ * DELETE /api/rooms/:id
+ * Ruta privada (US-07): el anfitrión elimina su sala y sus mensajes. Otro usuario recibe 403.
+ */
+router.delete('/:id', verifyAuthToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    await roomService.deleteRoom(req.user!.uid, req.params.id);
+    return res.status(200).json({ ok: true, message: 'Sala eliminada.' });
   } catch (err) {
     return handleError(err, res);
   }

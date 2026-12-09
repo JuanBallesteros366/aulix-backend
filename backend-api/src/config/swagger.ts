@@ -101,7 +101,7 @@ export const swaggerSpec = {
     {
       name: 'Salas',
       description:
-        'Creación y consulta de salas de estudio (US-06). Todas las rutas exigen sesión iniciada.',
+        'Creación, consulta (US-06), edición y eliminación (US-07) de salas de estudio. Todas las rutas exigen sesión iniciada.',
     },
     {
       name: 'Estado del Sistema y Firestore',
@@ -266,6 +266,184 @@ export const swaggerSpec = {
             content: {
               'application/json': {
                 schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '404': {
+            description: 'La sala no existe',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    error: { type: 'string', example: 'No encontramos esa sala.' },
+                  },
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Error del servidor',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ServerErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+      put: {
+        tags: ['Salas'],
+        summary: 'Edita el nombre de una sala (US-07)',
+        description:
+          'Solo el anfitrión puede cambiar el nombre (3 a 40 caracteres). Si otro usuario lo intenta, la API responde 403 y no cambia nada.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', example: 'AUL-7X4Q' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: { name: { type: 'string', example: 'Repaso de cálculo II' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Sala actualizada',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string', example: 'Sala actualizada.' },
+                    data: { $ref: '#/components/schemas/Room' },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Nombre de sala inválido',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    field: { type: 'string', example: 'name' },
+                    error: { type: 'string', example: 'Escribe un nombre de entre 3 y 40 caracteres.' },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '403': {
+            description: 'No eres el anfitrión de la sala',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    error: { type: 'string', example: 'Solo el anfitrión puede hacer esto.' },
+                  },
+                },
+              },
+            },
+          },
+          '404': {
+            description: 'La sala no existe',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    error: { type: 'string', example: 'No encontramos esa sala.' },
+                  },
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Error del servidor',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ServerErrorResponse' },
+              },
+            },
+          },
+        },
+      },
+      delete: {
+        tags: ['Salas'],
+        summary: 'Elimina una sala y sus mensajes (US-07)',
+        description:
+          'Solo el anfitrión puede eliminarla. Si otro usuario lo intenta, la API responde 403 y no borra nada. Los participantes conectados reciben el aviso por el servidor de tiempo real.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', example: 'AUL-7X4Q' },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Sala eliminada',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    message: { type: 'string', example: 'Sala eliminada.' },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'Sin sesión válida',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+          '403': {
+            description: 'No eres el anfitrión de la sala',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: false },
+                    error: { type: 'string', example: 'Solo el anfitrión puede hacer esto.' },
+                  },
+                },
               },
             },
           },
