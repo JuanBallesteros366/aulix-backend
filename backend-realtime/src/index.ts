@@ -12,6 +12,15 @@ import {
 } from './services/room-store';
 import { loadHistory, saveMessage } from './services/messages';
 import {
+  callSize,
+  clearCall,
+  isInCall,
+  joinCall,
+  leaveCall,
+  listPeers,
+  setMediaState,
+} from './services/call';
+import {
   addParticipant,
   clearRoom,
   isUserInRoom,
@@ -37,6 +46,12 @@ const allowedOrigins = (
 const MAX_MESSAGE_LENGTH = 1000;
 const RATE_WINDOW_MS = 5000;
 const RATE_MAX_MESSAGES = 10;
+
+// TS-03: la videollamada es una malla P2P, así que se limita el número de personas.
+const MAX_CALL_PEERS = Number(process.env.MAX_CALL_PEERS) || 6;
+const MAX_SIGNAL_BYTES = 16000;
+const SIGNAL_WINDOW_MS = 10000;
+const SIGNAL_MAX = 400;
 
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
@@ -76,8 +91,21 @@ io.on('connection', (socket: Socket) => {
   const displayName = user.name || user.email.split('@')[0] || 'Estudiante';
   console.log(`[backend-realtime] Conectado: ${socket.id} (uid ${user.uid})`);
 
+  /** Saca al socket de la videollamada de la sala y avisa a los demás para que cierren su conexión con él. */
+  const leaveCallOf = (roomId: string) => {
+    const peer = leaveCall(roomId, socket.id);
+    if (peer) {
+      socket.to(roomId).emit('call:peer-left', {
+        socketId: socket.id,
+        uid: user.uid,
+        displayName: peer.displayName,
+      });
+    }
+  };
+
   /** Saca al socket de una sala y avisa a los demás (salir, cambiar de sala o desconectarse). */
   const leaveRoom = (roomId: string) => {
+    leaveCallOf(roomId);
     removeParticipant(roomId, socket.id);
     socket.leave(roomId);
     if (!isUserInRoom(roomId, user.uid)) {
@@ -251,6 +279,7 @@ io.on('connection', (socket: Socket) => {
       });
       io.in(roomId).socketsLeave(roomId);
       clearRoom(roomId);
+      clearCall(roomId);
       reply({ ok: true });
     } catch {
       reply({ ok: false });
@@ -283,14 +312,112 @@ io.on('connection', (socket: Socket) => {
     }
   );
 
+  // TS-03 / US-12: entrar a la videollamada de la sala.
+  // Quien entra recibe a los que ya están (con su estado de micrófono y cámara) y es quien envía las ofertas.
+  socket.on(
+    'call:join',
+    (
+      payload: { roomId?: string; audio?: boolean; video?: boolean },
+      ack?: (r: unknown) => void
+    ) => {
+      const reply = typeof ack === 'function' ? ack : () => undefined;
+      const roomId = normalizeRoomId(payload?.roomId);
+      if (!roomId || !socket.rooms.has(roomId)) {
+        return reply({ ok: false, code: 'NOT_IN_ROOM', error: 'Entra a la sala para unirte a la videollamada.' });
+      }
+      if (!isInCall(roomId, socket.id) && callSize(roomId) >= MAX_CALL_PEERS) {
+        return reply({
+          ok: false,
+          code: 'CALL_FULL',
+          error: `La videollamada está llena. Pueden entrar hasta ${MAX_CALL_PEERS} personas.`,
+        });
+      }
+      const audio = payload?.audio === true;
+      const video = payload?.video === true;
+      const peers = listPeers(roomId, socket.id).filter((p) => p.uid !== user.uid);
+      joinCall(roomId, { socketId: socket.id, uid: user.uid, displayName, audio, video });
+      socket.to(roomId).emit('call:peer-joined', {
+        socketId: socket.id,
+        uid: user.uid,
+        displayName,
+        audio,
+        video,
+      });
+      reply({ ok: true, socketId: socket.id, peers });
+    }
+  );
+
+  socket.on('call:leave', (payload: { roomId?: string }, ack?: (r: unknown) => void) => {
+    const roomId = normalizeRoomId(payload?.roomId);
+    if (roomId) leaveCallOf(roomId);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  // US-13: micrófono y cámara. Todos reciben el cambio al instante.
+  socket.on(
+    'call:media-state',
+    (
+      payload: { roomId?: string; audio?: boolean; video?: boolean },
+      ack?: (r: unknown) => void
+    ) => {
+      const reply = typeof ack === 'function' ? ack : () => undefined;
+      const roomId = normalizeRoomId(payload?.roomId);
+      if (
+        !roomId ||
+        typeof payload?.audio !== 'boolean' ||
+        typeof payload?.video !== 'boolean'
+      ) {
+        return reply({ ok: false, code: 'INVALID', error: 'Estado de micrófono o cámara no válido.' });
+      }
+      const peer = setMediaState(roomId, socket.id, payload.audio, payload.video);
+      if (!peer) {
+        return reply({ ok: false, code: 'NOT_IN_CALL', error: 'Primero entra a la videollamada.' });
+      }
+      socket.to(roomId).emit('call:media-state', {
+        socketId: socket.id,
+        uid: user.uid,
+        audio: peer.audio,
+        video: peer.video,
+      });
+      reply({ ok: true });
+    }
+  );
+
+  // TS-03: el servidor solo reenvía ofertas, respuestas y candidatos ICE entre quienes están en la misma llamada.
+  let recentSignals: number[] = [];
   socket.on(
     'webrtc:signal',
-    (payload: { targetSocketId?: string; signal?: unknown }) => {
-      if (!payload?.targetSocketId) return;
-      io.to(payload.targetSocketId).emit('webrtc:signal', {
+    (
+      payload: { roomId?: string; targetSocketId?: string; signal?: { type?: string } },
+      ack?: (r: unknown) => void
+    ) => {
+      const reply = typeof ack === 'function' ? ack : () => undefined;
+      const roomId = normalizeRoomId(payload?.roomId);
+      const target = payload?.targetSocketId;
+      const signal = payload?.signal;
+      if (
+        !roomId ||
+        typeof target !== 'string' ||
+        !signal ||
+        !['offer', 'answer', 'candidate'].includes(String(signal.type)) ||
+        JSON.stringify(signal).length > MAX_SIGNAL_BYTES
+      ) {
+        return reply({ ok: false, code: 'INVALID' });
+      }
+      const now = Date.now();
+      recentSignals = recentSignals.filter((t) => now - t < SIGNAL_WINDOW_MS);
+      if (recentSignals.length >= SIGNAL_MAX) return reply({ ok: false, code: 'RATE_LIMIT' });
+      recentSignals.push(now);
+
+      if (!isInCall(roomId, socket.id) || !isInCall(roomId, target)) {
+        return reply({ ok: false, code: 'NOT_IN_CALL' });
+      }
+      io.to(target).emit('webrtc:signal', {
+        roomId,
         senderSocketId: socket.id,
-        signal: payload.signal,
+        signal,
       });
+      reply({ ok: true });
     }
   );
 
