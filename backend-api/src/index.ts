@@ -6,6 +6,7 @@ import { swaggerSpec } from './config/swagger';
 import sprint0Router from './routes/sprint0.routes';
 import userRouter from './routes/user.routes';
 import roomRouter from './routes/room.routes';
+import rtcRouter from './routes/rtc.routes';
 
 dotenv.config();
 
@@ -56,6 +57,9 @@ app.use('/api/users', userRouter);
 // Rutas del Sprint 2 (US-06 Salas de estudio)
 app.use('/api/rooms', roomRouter);
 
+// Rutas del Sprint 4 (TS-03 Videollamada)
+app.use('/api/rtc', rtcRouter);
+
 // Ruta raíz informativa
 app.get('/', (_req: Request, res: Response) => {
   res.status(200).json({
@@ -73,6 +77,7 @@ app.get('/', (_req: Request, res: Response) => {
       'POST /api/rooms',
       'GET /api/rooms',
       'GET /api/rooms/:id',
+      'GET /api/rtc/ice-servers',
     ],
   });
 });
