@@ -104,6 +104,11 @@ export const swaggerSpec = {
         'Creación, consulta (US-06), edición y eliminación (US-07) de salas de estudio. Todas las rutas exigen sesión iniciada.',
     },
     {
+      name: 'Videollamada',
+      description:
+        'Configuración de la videollamada (TS-03). La señalización WebRTC viaja por Socket.IO y está en docs/EVENTOS_TIEMPO_REAL.md.',
+    },
+    {
       name: 'Estado del Sistema y Firestore',
       description:
         'Endpoints de verificación de salud y lectura end-to-end desde Cloud Firestore',
@@ -115,6 +120,59 @@ export const swaggerSpec = {
     },
   ],
   paths: {
+    '/api/rtc/ice-servers': {
+      get: {
+        tags: ['Videollamada'],
+        summary: 'Entrega los servidores STUN y TURN de la videollamada (TS-03)',
+        description:
+          'Devuelve la lista de servidores ICE que el navegador usa para conectar a los participantes. Los datos salen de variables de entorno del servidor. Exige sesión iniciada. Si no hay TURN configurado, solo devuelve STUN y `turn` es false.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': {
+            description: 'Servidores disponibles',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    ok: { type: 'boolean', example: true },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        turn: { type: 'boolean', example: true },
+                        iceServers: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              urls: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                example: ['stun:stun.l.google.com:19302'],
+                              },
+                              username: { type: 'string' },
+                              credential: { type: 'string' },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'No autorizado',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UnauthorizedResponse' },
+              },
+            },
+          },
+        },
+      },
+    },
     '/api/rooms': {
       post: {
         tags: ['Salas'],
