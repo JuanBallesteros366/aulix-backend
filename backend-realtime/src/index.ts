@@ -6,6 +6,7 @@ import { Server, Socket } from 'socket.io';
 import { socketAuth, SocketUser } from './middlewares/socket-auth';
 import {
   findRoom,
+  findUserAvatar,
   normalizeRoomId,
   ROOM_ID_REGEX,
   StoreUnavailableError,
@@ -154,12 +155,14 @@ io.on('connection', (socket: Socket) => {
           if (other !== socket.id && other !== roomId) leaveRoom(other);
         }
 
+        const avatar = await findUserAvatar(user.uid);
         socket.join(roomId);
         const alreadyHere = isUserInRoom(roomId, user.uid);
         addParticipant(roomId, socket.id, {
           uid: user.uid,
           displayName,
           picture: user.picture,
+          avatar,
         });
         if (!alreadyHere) {
           socket.to(roomId).emit('room:user-joined', {
