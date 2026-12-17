@@ -32,7 +32,7 @@ Si la conexión se cae, Socket.IO reconecta solo. Al volver a conectarse (`conne
 | Evento | Datos que envía | Quién lo recibe | Cuándo |
 |---|---|---|---|
 | `chat:message` | `{ id, roomId, content, senderUid, senderName, createdAt, ts }` | Todos los de la sala | Después de guardar un mensaje. |
-| `room:participants` | `{ roomId, participants: [{ uid, displayName, picture? }] }` | Todos los de la sala | Cuando alguien entra o sale. La lista no repite personas. |
+| `room:participants` | `{ roomId, participants: [{ uid, displayName, picture?, avatar? }] }` | Todos los de la sala | Cuando alguien entra o sale. La lista no repite personas. |
 | `room:user-joined` | `{ uid, displayName, joinedAt }` | Los demás de la sala | Cuando alguien entra. |
 | `room:user-left` | `{ uid, displayName, leftAt }` | Los demás de la sala | Cuando alguien sale o se desconecta. |
 | `room:updated` | `{ roomId, name }` | Todos los de la sala | Cuando se cambia el nombre de la sala. |

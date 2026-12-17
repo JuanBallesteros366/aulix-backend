@@ -2,6 +2,8 @@ export interface Participant {
   uid: string;
   displayName: string;
   picture?: string;
+  /** Avatar del perfil, para mostrarlo en la lista y en la videollamada. */
+  avatar?: string;
 }
 
 /** Quién está conectado en cada sala (en memoria del servidor). */

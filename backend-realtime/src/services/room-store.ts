@@ -41,3 +41,14 @@ export async function findRoom(roomId: string): Promise<RoomInfo | null> {
     ownerName: typeof data.ownerName === 'string' ? data.ownerName : '',
   };
 }
+
+/** Avatar elegido por la persona en su perfil (colección "users"): "avatar-1" a "avatar-5", emoji o iniciales. */
+export async function findUserAvatar(uid: string): Promise<string | undefined> {
+  try {
+    const snap = await getDb().collection('users').doc(uid).get();
+    const avatar = snap.exists ? snap.data()?.avatar : undefined;
+    return typeof avatar === 'string' && avatar.length > 0 && avatar.length <= 12 ? avatar : undefined;
+  } catch {
+    return undefined;
+  }
+}
